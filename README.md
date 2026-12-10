@@ -1,9 +1,14 @@
 # Double Heart City Launcher v5
 
+<<<<<<< HEAD
 ## 功能
 - 進入雙心市：開啟 `https://cfx.re/join/el5kjb`。
 - 開啟 FiveM 資料夾：先依目前 Windows 使用者的環境變數與常見安裝位置自動尋找。
 - 若玩家使用自訂安裝位置，第一次按下按鈕時可自行選取 `FiveM.app` 或其上一層 `FiveM` 資料夾；選取結果會儲存在該玩家自己的 `%APPDATA%\DoubleHeartCityLauncher\config.json`。其他玩家不會共用或覆蓋這個路徑。
+=======
+- 進入雙心市：開啟 `https://cfx.re/join/el5kjb`，啟動器保持開啟。
+- 開啟 FiveM 資料夾：自動尋找常見安裝位置 `%LOCALAPPDATA%\\FiveM\\FiveM.app`。
+>>>>>>> a3edc299797334de8aa0730f7781fba8bbe1d1d1
 - 開啟啟動器位置：開啟 EXE 所在資料夾。
 
 ## 玩家使用方式
