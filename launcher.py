@@ -3,9 +3,11 @@ import sys
 import webbrowser
 from pathlib import Path
 import subprocess
+import json
+import winreg
 from PIL import Image
 import customtkinter as ctk
-from tkinter import messagebox
+from tkinter import messagebox, filedialog
 
 JOIN_URL = "https://cfx.re/join/el5kjb"
 APP_NAME = "Double Heart City Launcher"
@@ -26,18 +28,109 @@ def resource_path(relative_path: str) -> Path:
     return base / relative_path
 
 
+def launcher_config_path() -> Path:
+    """Per-Windows-user settings, so each player keeps their own FiveM path."""
+    base = Path(os.environ.get("APPDATA", Path.home()))
+    folder = base / "DoubleHeartCityLauncher"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder / "config.json"
+
+
+def is_fivem_folder(path: Path) -> bool:
+    if not path.is_dir():
+        return False
+    # FiveM.app normally contains FiveM.exe. The glob also supports
+    # installations whose executable has a build suffix.
+    return (path / "FiveM.exe").is_file() or any(path.glob("FiveM_*.exe"))
+
+
+def normalize_fivem_folder(path: Path):
+    path = path.expanduser()
+    nested = path / "FiveM.app"
+    if is_fivem_folder(nested):
+        return nested
+    if is_fivem_folder(path):
+        return path
+    return None
+
+
+def saved_fivem_folder():
+    try:
+        data = json.loads(launcher_config_path().read_text(encoding="utf-8"))
+        saved = data.get("fivem_folder")
+        if saved:
+            return normalize_fivem_folder(Path(saved))
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
 def find_fivem_folder():
+    """Find this player's FiveM install, independent of their Windows username."""
+    saved = saved_fivem_folder()
+    if saved:
+        return saved
+
     local = os.environ.get("LOCALAPPDATA")
     candidates = []
     if local:
-        candidates += [
+        candidates.extend([
             Path(local) / "FiveM" / "FiveM.app",
             Path(local) / "FiveM",
-        ]
-    for path in candidates:
-        if path.exists():
-            return path
+        ])
+
+    # Also inspect registered uninstall locations in case FiveM was installed
+    # outside the usual per-user directory.
+    uninstall_roots = [
+        (winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+        (winreg.HKEY_LOCAL_MACHINE, r"Software\Microsoft\Windows\CurrentVersion\Uninstall"),
+    ]
+    for hive, key_path in uninstall_roots:
+        try:
+            with winreg.OpenKey(hive, key_path) as root_key:
+                count = winreg.QueryInfoKey(root_key)[0]
+                for i in range(count):
+                    try:
+                        sub_name = winreg.EnumKey(root_key, i)
+                        with winreg.OpenKey(root_key, sub_name) as sub_key:
+                            display_name = ""
+                            for value_name in ("DisplayName", "InstallLocation", "DisplayIcon"):
+                                try:
+                                    value, _ = winreg.QueryValueEx(sub_key, value_name)
+                                except OSError:
+                                    continue
+                                if value_name == "DisplayName":
+                                    display_name = str(value).lower()
+                                elif "fivem" in display_name and value:
+                                    raw = str(value).strip().strip('"')
+                                    candidate = Path(raw)
+                                    if candidate.suffix.lower() == ".exe":
+                                        candidate = candidate.parent
+                                    candidates.append(candidate)
+                    except OSError:
+                        continue
+        except OSError:
+            continue
+
+    for candidate in candidates:
+        found = normalize_fivem_folder(candidate)
+        if found:
+            return found
     return None
+
+
+def save_fivem_folder(folder: Path):
+    try:
+        config_file = launcher_config_path()
+        try:
+            data = json.loads(config_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            data = {}
+        data["fivem_folder"] = str(folder)
+        config_file.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        # Opening the folder should still work even if settings cannot be saved.
+        pass
 
 
 class Launcher(ctk.CTk):
@@ -166,12 +259,28 @@ class Launcher(ctk.CTk):
     def open_fivem_folder(self):
         folder = find_fivem_folder()
         if not folder:
-            messagebox.showwarning(
-                "找不到 FiveM 資料夾",
-                "找不到預設 FiveM 安裝位置。\n"
-                "如果你將 FiveM 安裝在其他位置，請先確認安裝資料夾。"
+            messagebox.showinfo(
+                "首次設定 FiveM 資料夾",
+                "無法從常見位置自動找到 FiveM。\n"
+                "請在接下來的視窗選擇你自己的 FiveM.app 資料夾，"
+                "或選擇包含 FiveM.app 的 FiveM 資料夾。\n\n"
+                "這個位置只會儲存在目前這台電腦的 Windows 使用者帳戶中。"
             )
-            return
+            selected = filedialog.askdirectory(
+                title="選擇你的 FiveM 資料夾",
+                mustexist=True
+            )
+            if not selected:
+                return
+            folder = normalize_fivem_folder(Path(selected))
+            if not folder:
+                messagebox.showwarning(
+                    "資料夾格式不正確",
+                    "選取的資料夾中找不到 FiveM.exe。\n"
+                    "請選擇 FiveM.app，或其上一層的 FiveM 資料夾。"
+                )
+                return
+            save_fivem_folder(folder)
         try:
             os.startfile(str(folder))
         except Exception as exc:
