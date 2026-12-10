@@ -1,6 +1,5 @@
 # Double Heart City Launcher v4
 
-## 品牌素材\n- 啟動器介面內使用雙心市紅金圓形 DH Logo。\n- Windows 工作列、視窗左上角及 EXE 檔案圖示均使用雙心市自己的紅金 DH Logo。\n- 雙心市 Logo 與 ICO 圖示會一起打包進 EXE，玩家不需要另外下載素材。\n\n## 功能
 - 進入雙心市：開啟 `https://cfx.re/join/el5kjb`，啟動器保持開啟。
 - 開啟 FiveM 資料夾：自動尋找常見安裝位置 `%LOCALAPPDATA%\\FiveM\\FiveM.app`。
 - 開啟啟動器位置：開啟 EXE 所在資料夾。
